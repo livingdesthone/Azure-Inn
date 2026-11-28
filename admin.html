@@ -34,6 +34,9 @@
     .detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding:22px}
     .detail-item{min-width:0}.detail-item span{display:block;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px}
     .detail-item strong{display:block;overflow-wrap:anywhere;font-size:14px;font-weight:600}.detail-wide{grid-column:1/-1}
+    .dialog-actions{padding:0 22px 22px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .dialog-actions button{border:0;border-radius:7px;background:var(--blue);color:white;padding:11px 16px;font-weight:700;cursor:pointer}
+    .dialog-actions button:disabled{opacity:.6;cursor:not-allowed}.conversion-message{font-size:13px;color:var(--muted);margin:0}
     @media(max-width:520px){.detail-grid{grid-template-columns:1fr}.detail-wide{grid-column:auto}}
     @media(max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.filters input,.filters select{width:100%;min-width:0}.filter-count{margin-left:0}}@media(max-width:600px){main{margin:24px auto}.heading{align-items:start;flex-direction:column}.login{padding:24px}.topbar{padding:15px 4%}}
   </style>
@@ -112,6 +115,7 @@
       <button class="dialog-close" id="closeEnquiryDialog" type="button" aria-label="Close details">&times;</button>
     </div>
     <div class="detail-grid" id="enquiryDetailContent"></div>
+    <div class="dialog-actions"><p id="conversionMessage" class="conversion-message" role="status" aria-live="polite"></p><button id="createBookingBtn" type="button">Create booking</button></div>
   </dialog>
 
   <script>
@@ -165,6 +169,8 @@
       }
 
       let allEnquiries = [];
+      let allBookings = [];
+      let activeEnquiry = null;
 
       async function loadEnquiries() {
         dashboardMessage.textContent = '';
@@ -195,7 +201,7 @@
         bookingsBody.innerHTML = '<tr><td colspan="6" class="empty">Loading bookings…</td></tr>';
         const { data, error } = await db
           .from('bookings')
-          .select('id,booking_reference,guest_name,guest_email,check_in,check_out,guests,status,quoted_total_ghs,currency,created_at')
+          .select('id,booking_reference,source_enquiry_id,guest_name,guest_email,check_in,check_out,guests,status,quoted_total_ghs,currency,created_at')
           .order('created_at', { ascending: false });
 
         if (error) {
@@ -205,6 +211,7 @@
         }
 
         const bookings = data || [];
+        allBookings = bookings;
         if (!bookings.length) {
           bookingsBody.innerHTML = '<tr><td colspan="6" class="empty">No booking records yet. New booking records will appear here.</td></tr>';
           message.textContent = '0 booking records';
@@ -242,9 +249,69 @@
         message.textContent = bookings.length + ' booking record' + (bookings.length === 1 ? '' : 's');
       }
 
+      async function createBookingFromEnquiry() {
+        const button = document.getElementById('createBookingBtn');
+        const message = document.getElementById('conversionMessage');
+        const item = activeEnquiry;
+        if (!item) return;
+        const existing = allBookings.find(booking => booking.source_enquiry_id === item.id);
+        if (existing) {
+          button.disabled = true;
+          button.textContent = 'Already converted';
+          message.textContent = 'This enquiry already has booking ' + existing.booking_reference + '.';
+          return;
+        }
+        if (!item.guest_name || !item.guest_email || !item.check_in || !item.check_out || !Number.isInteger(Number(item.guests))) {
+          message.textContent = 'This enquiry is missing information required to create a booking.';
+          return;
+        }
+        if (!window.confirm('Create a booking for ' + item.guest_name + '? Only continue after the guest and hotel have confirmed.')) return;
+        button.disabled = true;
+        button.textContent = 'Creating...';
+        message.textContent = 'Creating booking record...';
+        const bookingReference = 'AZB-' + crypto.randomUUID().slice(0, 8).toUpperCase();
+        const payload = {
+          booking_reference: bookingReference,
+          source_enquiry_id: item.id,
+          guest_name: item.guest_name,
+          guest_email: item.guest_email,
+          guest_phone: item.guest_phone || null,
+          check_in: item.check_in,
+          check_out: item.check_out,
+          guests: Number(item.guests),
+          special_requests: item.special_requests || null
+        };
+        const { data, error } = await db.from('bookings').insert(payload)
+          .select('id,booking_reference,source_enquiry_id').single();
+        if (error) {
+          if (error.code === '23505') {
+            message.textContent = 'This enquiry has already been converted. Refresh bookings to see its reference.';
+            await loadBookings();
+            button.textContent = 'Already converted';
+            button.disabled = true;
+          } else {
+            message.textContent = 'Booking creation failed: ' + error.message;
+            button.disabled = false;
+            button.textContent = 'Try again';
+          }
+          return;
+        }
+        message.textContent = 'Booking ' + data.booking_reference + ' created successfully.';
+        button.textContent = 'Booking created';
+        button.disabled = true;
+        await loadBookings();
+      }
+
       function showEnquiryDetails(item) {
         const dialog = document.getElementById('enquiryDialog');
         const content = document.getElementById('enquiryDetailContent');
+        activeEnquiry = item;
+        const existingBooking = allBookings.find(booking => booking.source_enquiry_id === item.id);
+        const createButton = document.getElementById('createBookingBtn');
+        const conversionMessage = document.getElementById('conversionMessage');
+        createButton.disabled = Boolean(existingBooking);
+        createButton.textContent = existingBooking ? 'Already converted' : 'Create booking';
+        conversionMessage.textContent = existingBooking ? 'This enquiry already has booking ' + existingBooking.booking_reference + '.' : 'Only create a booking after the guest and hotel have confirmed.';
         const fields = [
           ['Reference', item.enquiry_reference],
           ['Submitted', item.created_at ? new Date(item.created_at).toLocaleString() : '—'],
@@ -439,6 +506,7 @@
       });
 
       document.getElementById('exportCsvBtn').addEventListener('click', exportEnquiriesCsv);
+      document.getElementById('createBookingBtn').addEventListener('click', createBookingFromEnquiry);
       document.getElementById('refreshBtn').addEventListener('click', loadEnquiries);
       document.getElementById('refreshBookingsBtn').addEventListener('click', loadBookings);
       document.getElementById('closeEnquiryDialog').addEventListener('click', () => {
