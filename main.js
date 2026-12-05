@@ -122,7 +122,7 @@ $('booking-request-form').addEventListener('submit', async event => {
     }
 
     message.textContent =
-      `Thank you! Your enquiry has been received. Reference: ${result.reference}. Azure Inn will contact you.`;
+      `Thank you! Your enquiry has been received. Reference: ${result.reference}. Christy's Imperium Inn will contact you.`;
 
     $('booking-request-form').reset();
 
