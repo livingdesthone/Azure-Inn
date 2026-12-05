@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Azure Crest Hotel &amp; Restaurant | Coastal Luxury &amp; Fine Dining</title>
-  <meta name="description" content="Experience coastal elegance at Azure Crest Hotel & Restaurant. Book luxury rooms, explore our curated menu, and reserve your table online with instant Paystack checkout." />
+  <title>Christy's Imperium Inn | Coastal Luxury &amp; Fine Dining</title>
+  <meta name="description" content="Experience coastal elegance at Christy's Imperium Inn. Book luxury rooms, explore our curated menu, and reserve your table online with instant Paystack checkout." />
   
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -118,7 +118,7 @@
         </div>
         <div>
           <span class="font-serif text-xl sm:text-2xl font-bold tracking-tight text-royal-900 block leading-none">
-            AZURE CREST
+            CHRISTY'S IMPERIUM INN
           </span>
           <span class="text-[11px] uppercase tracking-[0.22em] font-semibold text-royal-600 block mt-1">
             Hotel &amp; Restaurant
@@ -175,7 +175,7 @@
   <section id="home" class="relative min-h-[86vh] flex items-center justify-center overflow-hidden">
     <img 
       src="https://images.unsplash.com/photo-1582719508461-905c673771fd?auto=format&fit=crop&w=2000&q=80" 
-      alt="Azure Crest Hotel Oceanfront Pool and Resort" 
+      alt="Christy's Imperium Inn coastal hotel exterior" 
       class="absolute inset-0 w-full h-full object-cover object-center"
     />
     <div class="hero-overlay absolute inset-0"></div>
@@ -391,7 +391,7 @@
               <i data-lucide="crown" class="w-5 h-5 text-sunlit-400"></i>
             </div>
             <div>
-              <span class="font-serif text-xl font-bold text-white block leading-none">AZURE CREST</span>
+              <span class="font-serif text-xl font-bold text-white block leading-none">CHRISTY'S IMPERIUM INN</span>
               <span class="text-[10px] uppercase tracking-[0.22em] text-sunlit-400 block mt-1">Hotel &amp; Restaurant</span>
             </div>
           </div>
@@ -1077,12 +1077,12 @@ async function submitBookingEnquiry(e) {
         let stayTotal = room.priceGHS * nights;
         const plan = document.querySelector('input[name="payment_plan"]:checked')?.value || 'full';
         amountGHS = plan === 'deposit' ? Math.round(stayTotal * 0.5) : stayTotal;
-        description = `Azure Crest - ${room.name} (${nights} nights, ${plan} payment)`;
+        description = `Christy's Imperium Inn - ${room.name} (${nights} nights, ${plan} payment)`;
       } else {
         let diningBase = 100;
         let preorderTotal = preorderedDishes.reduce((sum, d) => sum + d.priceGHS, 0);
         amountGHS = diningBase + preorderTotal;
-        description = `Azure Crest Table Reservation & Pre-orders (${preorderedDishes.length} meals)`;
+        description = `Christy's Imperium Inn Table Reservation & Pre-orders (${preorderedDishes.length} meals)`;
       }
 
       // Convert to pesewas (multiply by 100)
@@ -1123,7 +1123,7 @@ async function submitBookingEnquiry(e) {
           ]
         },
         callback: function(response) {
-          alert(`Payment Successful! Reference: ${response.reference}\n\nA confirmation email and receipt have been sent to ${email}. We look forward to welcoming you to Azure Crest Hotel & Restaurant!`);
+          alert(`Payment Successful! Reference: ${response.reference}\n\nA confirmation email and receipt have been sent to ${email}. We look forward to welcoming you to Christy's Imperium Inn!`);
           closeBookingModal();
           // Reset preorders if dining
           if(activeBookingMode === 'dining') {
