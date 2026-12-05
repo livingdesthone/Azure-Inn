@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex, nofollow">
-  <title>Azure Crest | Admin Portal</title>
+  <title>Christy's Imperium Inn | Admin Portal</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root{color-scheme:light;--navy:#102b3f;--blue:#1c526b;--gold:#c6a56b;--ink:#20313d;--muted:#71808a;--line:#e3e9ec;--bg:#f4f7f8;--white:#fff}
@@ -43,7 +43,7 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">Azure Crest <span>Hotel &amp; Restaurant · Admin</span></div>
+    <div class="brand">Christy's Imperium Inn <span>Admin Portal</span></div>
     <button id="logoutBtn" class="hidden" type="button">Sign out</button>
   </header>
 
@@ -372,7 +372,7 @@
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = 'azure-crest-enquiries-' + new Date().toISOString().slice(0, 10) + '.csv';
+        link.download = 'christys-imperium-inn-enquiries-' + new Date().toISOString().slice(0, 10) + '.csv';
         document.body.appendChild(link);
         link.click();
         link.remove();
