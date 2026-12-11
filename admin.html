@@ -98,8 +98,8 @@
         </div>
         <div class="table-wrap">
           <table style="min-width:760px">
-            <thead><tr><th>Booking reference</th><th>Guest</th><th>Stay</th><th>Guests</th><th>Quoted total</th><th>Status</th></tr></thead>
-            <tbody id="bookingsBody"><tr><td colspan="6" class="empty">Loading bookings…</td></tr></tbody>
+            <thead><tr><th>Booking reference</th><th>Guest</th><th>Stay</th><th>Guests</th><th>Quoted total</th><th>Status</th><th>Quote action</th></tr></thead>
+            <tbody id="bookingsBody"><tr><td colspan="7" class="empty">Loading bookings…</td></tr></tbody>
           </table>
         </div>
         <p id="bookingsMessage" class="note" style="padding:0 18px 14px;margin:0" role="status" aria-live="polite"></p>
@@ -198,14 +198,14 @@
       async function loadBookings() {
         const message = document.getElementById('bookingsMessage');
         message.textContent = '';
-        bookingsBody.innerHTML = '<tr><td colspan="6" class="empty">Loading bookings…</td></tr>';
+        bookingsBody.innerHTML = '<tr><td colspan="7" class="empty">Loading bookings…</td></tr>';
         const { data, error } = await db
           .from('bookings')
           .select('id,booking_reference,source_enquiry_id,guest_name,guest_email,check_in,check_out,guests,status,quoted_total_ghs,currency,created_at')
           .order('created_at', { ascending: false });
 
         if (error) {
-          bookingsBody.innerHTML = '<tr><td colspan="6" class="empty">Could not load bookings.</td></tr>';
+          bookingsBody.innerHTML = '<tr><td colspan="7" class="empty">Could not load bookings.</td></tr>';
           message.textContent = 'Bookings could not be loaded: ' + error.message;
           return;
         }
@@ -213,7 +213,7 @@
         const bookings = data || [];
         allBookings = bookings;
         if (!bookings.length) {
-          bookingsBody.innerHTML = '<tr><td colspan="6" class="empty">No booking records yet. New booking records will appear here.</td></tr>';
+          bookingsBody.innerHTML = '<tr><td colspan="7" class="empty">No booking records yet. New booking records will appear here.</td></tr>';
           message.textContent = '0 booking records';
           return;
         }
@@ -244,9 +244,58 @@
             }
             tr.appendChild(td);
           });
+
+          const actionCell = document.createElement('td');
+          if (item.status === 'approved') {
+            const quoteButton = document.createElement('button');
+            quoteButton.type = 'button';
+            quoteButton.className = 'detail-btn';
+            quoteButton.textContent = item.quoted_total_ghs == null ? 'Set quote' : 'Update quote';
+            quoteButton.setAttribute('aria-label', 'Set confirmed quote for ' + item.booking_reference);
+            quoteButton.addEventListener('click', () => setBookingQuote(item, quoteButton));
+            actionCell.appendChild(quoteButton);
+          } else {
+            actionCell.textContent = 'Available after approval';
+          }
+          tr.appendChild(actionCell);
           bookingsBody.appendChild(tr);
         });
         message.textContent = bookings.length + ' booking record' + (bookings.length === 1 ? '' : 's');
+      }
+
+      async function setBookingQuote(item, button) {
+        const message = document.getElementById('bookingsMessage');
+        const current = item.quoted_total_ghs == null ? '' : String(item.quoted_total_ghs);
+        const entered = window.prompt(
+          'Enter the hotel-confirmed total in GHS for booking ' + item.booking_reference + '. Use up to 2 decimal places.',
+          current
+        );
+        if (entered === null) return;
+
+        const normalized = entered.trim();
+        if (!/^\\d+(\\.\\d{1,2})?$/.test(normalized) || !Number.isFinite(Number(normalized)) || Number(normalized) <= 0) {
+          message.textContent = 'Enter a positive GHS amount with no more than 2 decimal places.';
+          return;
+        }
+        if (!window.confirm('Save the confirmed booking quote of GHS ' + Number(normalized).toFixed(2) + '? This does not collect a payment.')) return;
+
+        button.disabled = true;
+        button.textContent = 'Saving…';
+        message.textContent = 'Saving confirmed quote…';
+        const { data, error } = await db.rpc('set_booking_quote', {
+          p_booking_id: item.id,
+          p_quoted_total_ghs: normalized
+        });
+
+        if (error) {
+          message.textContent = 'Quote was not saved: ' + error.message;
+          button.disabled = false;
+          button.textContent = item.quoted_total_ghs == null ? 'Set quote' : 'Update quote';
+          return;
+        }
+
+        message.textContent = 'Confirmed quote saved for ' + item.booking_reference + ': GHS ' + Number(data).toFixed(2) + '. No payment was collected.';
+        await loadBookings();
       }
 
       async function createBookingFromEnquiry() {
