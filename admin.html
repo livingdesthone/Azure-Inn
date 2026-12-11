@@ -273,7 +273,7 @@
         if (entered === null) return;
 
         const normalized = entered.trim();
-        if (!/^\\d+(\\.\\d{1,2})?$/.test(normalized) || !Number.isFinite(Number(normalized)) || Number(normalized) <= 0) {
+        if (!/^\d+(\.\d{1,2})?$/.test(normalized) || !Number.isFinite(Number(normalized)) || Number(normalized) <= 0) {
           message.textContent = 'Enter a positive GHS amount with no more than 2 decimal places.';
           return;
         }
