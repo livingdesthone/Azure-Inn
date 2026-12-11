@@ -71,6 +71,23 @@
         <div class="panel stat-card"><strong id="contactedCount">—</strong><span>Contacted</span></div>
         <div class="panel stat-card"><strong id="closedCount">—</strong><span>Closed</span></div>
       </div>
+      <div class="panel" style="padding:20px;margin-bottom:20px">
+        <div class="table-head" style="padding:0 0 14px;border:0"><div><h2>Manual walk-in booking</h2><p style="margin:4px 0 0;color:var(--muted);font-size:12px">For guests booking in person. Successful manual bookings are approved and reserve inventory immediately.</p></div></div>
+        <form id="manualBookingForm">
+          <div class="detail-grid" style="padding:0;gap:12px">
+            <div class="detail-item"><label for="manualGuestName">Guest name</label><input id="manualGuestName" required maxlength="160" autocomplete="name"></div>
+            <div class="detail-item"><label for="manualGuestEmail">Guest email</label><input id="manualGuestEmail" type="email" required maxlength="254" autocomplete="email"></div>
+            <div class="detail-item"><label for="manualGuestPhone">Phone number (optional)</label><input id="manualGuestPhone" type="tel" maxlength="40" autocomplete="tel"></div>
+            <div class="detail-item"><label for="manualRoomCategory">Room category</label><select id="manualRoomCategory" required style="width:100%;padding:12px;border:1px solid #ccd7dc;border-radius:7px;background:white"><option value="">Loading room categories…</option></select></div>
+            <div class="detail-item"><label for="manualCheckIn">Check-in</label><input id="manualCheckIn" type="date" required></div>
+            <div class="detail-item"><label for="manualCheckOut">Check-out</label><input id="manualCheckOut" type="date" required></div>
+            <div class="detail-item"><label for="manualGuests">Number of guests</label><input id="manualGuests" type="number" min="1" max="20" value="1" required></div>
+            <div class="detail-item detail-wide"><label for="manualSpecialRequests">Special requests (optional)</label><input id="manualSpecialRequests" maxlength="1000"></div>
+          </div>
+          <p id="manualBookingMessage" class="message" role="status" aria-live="polite"></p>
+          <button class="primary" id="manualBookingSubmit" type="submit" style="max-width:260px">Create approved booking</button>
+        </form>
+      </div>
       <div class="panel">
         <div class="table-head"><h2>Recent guest enquiries</h2><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="exportCsvBtn" type="button" style="border:1px solid #ccd7dc;border-radius:7px;background:white;color:var(--blue);padding:9px 14px;font-weight:700;cursor:pointer">Export CSV</button><button id="refreshBtn" class="primary" style="width:auto;margin:0;padding:9px 14px" type="button">Refresh</button></div></div>
         <div class="filters">
@@ -195,6 +212,86 @@
       }
 
 
+      let roomCategories = [];
+
+      async function loadRoomCategories() {
+        const select = document.getElementById('manualRoomCategory');
+        select.innerHTML = '<option value="">Loading room categories…</option>';
+        const { data, error } = await db
+          .from('room_categories')
+          .select('id,name,is_active,is_draft,max_occupancy,inventory_count')
+          .order('name');
+        if (error) {
+          select.innerHTML = '<option value="">Could not load categories</option>';
+          document.getElementById('manualBookingMessage').textContent = 'Room categories could not be loaded: ' + error.message;
+          return;
+        }
+        roomCategories = data || [];
+        select.replaceChildren();
+        const placeholder = document.createElement('option');
+        placeholder.value = '';
+        placeholder.textContent = 'Choose a room category';
+        select.appendChild(placeholder);
+        roomCategories.forEach(room => {
+          const option = document.createElement('option');
+          option.value = room.id;
+          const active = room.is_active === true && room.is_draft === false;
+          option.textContent = room.name + (active ? ' — active' : ' — not available for bookings yet');
+          option.disabled = !active;
+          select.appendChild(option);
+        });
+        if (!roomCategories.some(room => room.is_active === true && room.is_draft === false)) {
+          document.getElementById('manualBookingMessage').textContent =
+            'No room categories are active yet. The booking form is ready, but reservations are blocked until the hotel owner activates an approved category.';
+        }
+      }
+
+      async function submitManualBooking(event) {
+        event.preventDefault();
+        const form = document.getElementById('manualBookingForm');
+        const button = document.getElementById('manualBookingSubmit');
+        const message = document.getElementById('manualBookingMessage');
+        const room = roomCategories.find(item => item.id === document.getElementById('manualRoomCategory').value);
+        if (!room || room.is_active !== true || room.is_draft !== false) {
+          message.textContent = 'Choose an active room category. Draft or inactive categories cannot be reserved.';
+          return;
+        }
+        const checkIn = document.getElementById('manualCheckIn').value;
+        const checkOut = document.getElementById('manualCheckOut').value;
+        const guests = Number(document.getElementById('manualGuests').value);
+        if (!checkIn || !checkOut || checkOut <= checkIn || !Number.isInteger(guests) || guests < 1 || guests > room.max_occupancy) {
+          message.textContent = 'Check the dates and guest count. Guest count cannot exceed this room category’s maximum occupancy of ' + room.max_occupancy + '.';
+          return;
+        }
+        if (!window.confirm('Create an APPROVED booking for ' + document.getElementById('manualGuestName').value.trim() + '? This immediately reserves one room for the selected dates.')) return;
+        button.disabled = true;
+        button.textContent = 'Creating…';
+        message.textContent = 'Checking availability and creating the reservation…';
+        const { data, error } = await db.rpc('create_manual_booking', {
+          p_room_category_id: room.id,
+          p_guest_name: document.getElementById('manualGuestName').value.trim(),
+          p_guest_email: document.getElementById('manualGuestEmail').value.trim(),
+          p_guest_phone: document.getElementById('manualGuestPhone').value.trim() || null,
+          p_check_in: checkIn,
+          p_check_out: checkOut,
+          p_guests: guests,
+          p_special_requests: document.getElementById('manualSpecialRequests').value.trim() || null
+        });
+        if (error) {
+          message.textContent = 'Booking was not created: ' + error.message;
+          button.disabled = false;
+          button.textContent = 'Create approved booking';
+          return;
+        }
+        const created = Array.isArray(data) ? data[0] : data;
+        message.textContent = 'Approved booking ' + created.booking_reference + ' created. Inventory is reserved. Add the confirmed room price using the booking quote action.';
+        form.reset();
+        document.getElementById('manualGuests').value = '1';
+        button.disabled = false;
+        button.textContent = 'Create approved booking';
+        await loadBookings();
+      }
+
       async function loadBookings() {
         const message = document.getElementById('bookingsMessage');
         message.textContent = '';
@@ -299,56 +396,8 @@
       }
 
       async function createBookingFromEnquiry() {
-        const button = document.getElementById('createBookingBtn');
         const message = document.getElementById('conversionMessage');
-        const item = activeEnquiry;
-        if (!item) return;
-        const existing = allBookings.find(booking => booking.source_enquiry_id === item.id);
-        if (existing) {
-          button.disabled = true;
-          button.textContent = 'Already converted';
-          message.textContent = 'This enquiry already has booking ' + existing.booking_reference + '.';
-          return;
-        }
-        if (!item.guest_name || !item.guest_email || !item.check_in || !item.check_out || !Number.isInteger(Number(item.guests))) {
-          message.textContent = 'This enquiry is missing information required to create a booking.';
-          return;
-        }
-        if (!window.confirm('Create a booking for ' + item.guest_name + '? Only continue after the guest and hotel have confirmed.')) return;
-        button.disabled = true;
-        button.textContent = 'Creating...';
-        message.textContent = 'Creating booking record...';
-        const bookingReference = 'AZB-' + crypto.randomUUID().slice(0, 8).toUpperCase();
-        const payload = {
-          booking_reference: bookingReference,
-          source_enquiry_id: item.id,
-          guest_name: item.guest_name,
-          guest_email: item.guest_email,
-          guest_phone: item.guest_phone || null,
-          check_in: item.check_in,
-          check_out: item.check_out,
-          guests: Number(item.guests),
-          special_requests: item.special_requests || null
-        };
-        const { data, error } = await db.from('bookings').insert(payload)
-          .select('id,booking_reference,source_enquiry_id').single();
-        if (error) {
-          if (error.code === '23505') {
-            message.textContent = 'This enquiry has already been converted. Refresh bookings to see its reference.';
-            await loadBookings();
-            button.textContent = 'Already converted';
-            button.disabled = true;
-          } else {
-            message.textContent = 'Booking creation failed: ' + error.message;
-            button.disabled = false;
-            button.textContent = 'Try again';
-          }
-          return;
-        }
-        message.textContent = 'Booking ' + data.booking_reference + ' created successfully.';
-        button.textContent = 'Booking created';
-        button.disabled = true;
-        await loadBookings();
+        message.textContent = 'To reserve inventory safely, use the Manual walk-in booking form and select an active room category. This enquiry shortcut is temporarily disabled while it is updated to use the protected booking workflow.';
       }
 
       function showEnquiryDetails(item) {
@@ -520,6 +569,8 @@
         });
       }
 
+      document.getElementById('manualBookingForm').addEventListener('submit', submitManualBooking);
+
       document.getElementById('loginForm').addEventListener('submit', async event => {
         event.preventDefault();
         loginMessage.textContent = '';
@@ -534,6 +585,7 @@
           showDashboard();
           await loadEnquiries();
           await loadBookings();
+          await loadRoomCategories();
         } else {
           showLogin('This account is not authorized for the admin portal.');
         }
